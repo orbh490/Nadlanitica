@@ -13,14 +13,34 @@
 
 ---
 
-## שלב 1: ג'ימייל לפרויקט + סיסמת אפליקציה
+## שלב 1: חיבור הג'ימייל של הפרויקט (Gmail API)
 
-האתר שולח מיילי אימות ואיפוס סיסמה דרך תיבת ג'ימייל. ג'ימייל לא נותן לאתרים להשתמש בסיסמה הרגילה, אלא ב"סיסמת אפליקציה" נפרדת.
+האתר שולח מיילי אימות, איפוס סיסמה והתראות מהתיבה `nadlanitica@gmail.com`. השרת החינמי של Render **חוסם שליחת מייל רגילה (SMTP)**, ולכן סיסמת אפליקציה לא עובדת שם. במקום זה האתר שולח דרך Gmail API, וצריך לתת לו הרשאה לשלוח בלבד (בלי גישה לקריאת הדואר). זו הגדרה חד-פעמית של כ-15 דקות, כולה בחשבון `nadlanitica@gmail.com`.
 
-1. תיבת הג'ימייל של הפרויקט: `nadlanitica@gmail.com` (כבר נפתחה).
-2. בחשבון החדש: **ניהול חשבון Google ← אבטחה ← אימות דו-שלבי** – להפעיל.
-3. להיכנס ל-`https://myaccount.google.com/apppasswords`, לתת שם (למשל "נדלניטיקה") וללחוץ **יצירה**.
-4. תתקבל סיסמה של 16 אותיות. **להעתיק אותה עכשיו** – היא מוצגת פעם אחת בלבד. זה הערך של `MAIL_PASSWORD`.
+**א. פרויקט ב-Google Cloud (חינמי, בלי כרטיס):**
+1. נכנסים ל-`https://console.cloud.google.com`, מחוברים כ-`nadlanitica@gmail.com`.
+2. למעלה בבחירת הפרויקט: **New project**, נותנים שם `nadlanitica` ולוחצים **Create**. מוודאים שהפרויקט החדש נבחר.
+3. בחיפוש למעלה כותבים **Gmail API**, נכנסים ולוחצים **Enable**.
+
+**ב. מסך ההסכמה:**
+1. בחיפוש: **Google Auth Platform** (או **OAuth consent screen**), ואז **Get started**.
+2. **App name:** `נדלניטיקה`, **User support email:** `nadlanitica@gmail.com`, ממשיכים.
+3. **Audience:** בוחרים **External**. ממשיכים, ממלאים מייל ליצירת קשר, מאשרים ו-**Create**.
+4. בתפריט **Audience** לוחצים **Publish app** ומאשרים, כך שהמצב יהיה **In production**. **חשוב:** במצב Testing ההרשאה פגה אחרי 7 ימים והמיילים יפסיקו. אין צורך באימות של גוגל, כי רק אתה משתמש בזה.
+
+**ג. מפתח לאפליקציה:**
+1. בתפריט **Clients**: **Create client**, וב-**Application type** בוחרים **Web application**.
+2. תחת **Authorized redirect URIs** מוסיפים בדיוק: `https://developers.google.com/oauthplayground`
+3. **Create**. מעתיקים את **Client ID** ואת **Client secret**.
+
+**ד. הרשאת שליחה (refresh token):**
+1. נכנסים ל-`https://developers.google.com/oauthplayground`.
+2. גלגל השיניים מימין למעלה: מסמנים **Use your own OAuth credentials** ומדביקים את ה-Client ID וה-Client secret.
+3. משמאל, בתיבה **Input your own scopes**, כותבים: `https://www.googleapis.com/auth/gmail.send` ולוחצים **Authorize APIs**.
+4. בוחרים את החשבון `nadlanitica@gmail.com`. מופיעה אזהרה "Google hasn't verified this app": לוחצים **Advanced**, אחר כך **Go to נדלניטיקה (unsafe)**, ואז **Continue / Allow**. זו האפליקציה שלך, אז זה בסדר.
+5. חוזרים ל-Playground ולוחצים **Exchange authorization code for tokens**. מעתיקים את **Refresh token**.
+
+שלושת הערכים (Client ID, Client secret, Refresh token) נכנסים ל-Render בשלב 4. לא שומרים אותם בשום קובץ.
 
 ## שלב 2: מפתח ניהול
 
@@ -54,8 +74,9 @@
 | `PG_DATABASE` | `nadlanitica` |
 | `PG_USER` | `nadlanitica_owner` |
 | `PG_PASSWORD` | הסיסמה מ-Neon |
-| `MAIL_USERNAME` | `nadlanitica@gmail.com` |
-| `MAIL_PASSWORD` | סיסמת האפליקציה משלב 1 (16 אותיות, בלי רווחים) |
+| `GMAIL_CLIENT_ID` | ה-Client ID משלב 1ג |
+| `GMAIL_CLIENT_SECRET` | ה-Client secret משלב 1ג |
+| `GMAIL_REFRESH_TOKEN` | ה-Refresh token משלב 1ד |
 | `MAIL_FROM` | `nadlanitica@gmail.com` (אפשר לדלג – זו ברירת המחדל) |
 | `CONTACT_EMAIL` | `nadlanitica@gmail.com` (אפשר לדלג – זו ברירת המחדל) |
 | `ADMIN_KEY` | המפתח משלב 2 |
@@ -86,7 +107,7 @@
    - הבדיקה כל 5 דקות גם משאירה את השרת ער, אז מבקרים לא מחכים לו להתעורר, והמשימות היומיות רצות בזמן.
    - שירות אחד שרץ כל החודש נכנס ב-750 השעות החינמיות של Render.
 
-**שגיאות בקוד:** שגיאת שרת לא צפויה שולחת מייל עם הפרטים, לכל היותר פעם ביום לכל סוג שגיאה. גם זה דורש את סיסמת האפליקציה של הג׳ימייל.
+**שגיאות בקוד:** שגיאת שרת לא צפויה שולחת מייל עם הפרטים, לכל היותר פעם ביום לכל סוג שגיאה. גם זה דורש את חיבור הג׳ימייל משלב 1.
 
 ## מגבלות המסלול החינמי
 

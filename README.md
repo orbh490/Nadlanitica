@@ -55,7 +55,7 @@ src/main/resources/
 |---|---|
 | `SPRING_PROFILES_ACTIVE=production` | מסד PostgreSQL (מוגדר כבר ב-`Dockerfile`) |
 | `PG_HOST`, `PG_DATABASE`, `PG_USER`, `PG_PASSWORD` | חיבור למסד |
-| `MAIL_USERNAME`, `MAIL_PASSWORD` | שליחת מיילים |
+| `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET`, `GMAIL_REFRESH_TOKEN` | שליחת מיילים דרך Gmail API (Render חוסם SMTP) |
 | `ADMIN_KEY` | גישה לעמוד הלידים |
 | `BASE_URL` | הכתובת הציבורית, לקישורים במיילים |
 

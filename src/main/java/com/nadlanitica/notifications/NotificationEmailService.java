@@ -13,7 +13,7 @@ import org.springframework.stereotype.Service;
 import org.thymeleaf.ITemplateEngine;
 import org.thymeleaf.context.Context;
 
-import java.io.UnsupportedEncodingException;
+import java.io.IOException;
 import java.util.List;
 
 /**
@@ -32,6 +32,7 @@ public class NotificationEmailService {
     }
 
     private final JavaMailSender mailSender;
+    private final GmailApiSender gmailApi;
     private final ITemplateEngine templateEngine;
     private final String alertsTo;
     private final String from;
@@ -39,11 +40,12 @@ public class NotificationEmailService {
     private final String replyTo;
     private final String baseUrl;
 
-    public NotificationEmailService(JavaMailSender mailSender, ITemplateEngine templateEngine,
+    public NotificationEmailService(JavaMailSender mailSender, GmailApiSender gmailApi, ITemplateEngine templateEngine,
             @Value("${app.notifications.to}") String alertsTo, @Value("${app.mail.from:}") String from,
             @Value("${app.mail.from-name:נדלניטיקה}") String fromName, @Value("${app.contact-email}") String replyTo,
             @Value("${app.base-url}") String baseUrl) {
         this.mailSender = mailSender;
+        this.gmailApi = gmailApi;
         this.templateEngine = templateEngine;
         this.alertsTo = alertsTo;
         this.from = from;
@@ -107,10 +109,15 @@ public class NotificationEmailService {
             } else {
                 helper.setText(text);
             }
-            mailSender.send(message);
+            // באתר החי (Render חוסם SMTP בשרת החינמי) - דרך Gmail API; מקומית ובבדיקות - SMTP כרגיל
+            if (gmailApi != null && gmailApi.enabled()) {
+                gmailApi.send(message);
+            } else {
+                mailSender.send(message);
+            }
             log.info("מייל נשלח בהצלחה אל {}: {}", to, subject);
-        } catch (MailException | MessagingException | UnsupportedEncodingException e) {
-            log.warn("שליחת מייל אל {} נכשלה (בדוק את הגדרות MAIL_*): {}", to, e.getMessage());
+        } catch (MailException | MessagingException | IOException e) {
+            log.warn("שליחת מייל אל {} נכשלה (בדוק את הגדרות GMAIL_* או MAIL_*): {}", to, e.getMessage());
         }
     }
 }

@@ -34,7 +34,7 @@ class NotificationEmailServiceTest {
     void customerEmailHasHtmlAndTextVersionsFromTheDomainWithReplyToContact() throws Exception {
         JavaMailSender mailSender = mock(JavaMailSender.class);
         when(mailSender.createMimeMessage()).thenReturn(new MimeMessage(Session.getInstance(new Properties())));
-        NotificationEmailService service = new NotificationEmailService(mailSender, templateEngine,
+        NotificationEmailService service = new NotificationEmailService(mailSender, null, templateEngine,
                 "alerts@example.test", "noreply@example.test", "נדלניטיקה", "contact@example.test",
                 "https://nadlanitica.example");
 
