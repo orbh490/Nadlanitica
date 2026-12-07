@@ -74,6 +74,8 @@
 | `PG_DATABASE` | `nadlanitica` |
 | `PG_USER` | `nadlanitica_owner` |
 | `PG_PASSWORD` | הסיסמה מ-Neon |
+| `PG_APP_USER` | `nadlanitica_app` – המשתמש המוגבל משלב 7 (בלי זה האתר עובד עם הבעלים) |
+| `PG_APP_PASSWORD` | הסיסמה של המשתמש המוגבל משלב 7 |
 | `GMAIL_CLIENT_ID` | ה-Client ID משלב 1ג |
 | `GMAIL_CLIENT_SECRET` | ה-Client secret משלב 1ג |
 | `GMAIL_REFRESH_TOKEN` | ה-Refresh token משלב 1ד |
@@ -108,6 +110,39 @@
    - שירות אחד שרץ כל החודש נכנס ב-750 השעות החינמיות של Render.
 
 **שגיאות בקוד:** שגיאת שרת לא צפויה שולחת מייל עם הפרטים, לכל היותר פעם ביום לכל סוג שגיאה. גם זה דורש את חיבור הג׳ימייל משלב 1.
+
+## שלב 7: משתמש מסד נתונים מוגבל (הרשאה מינימלית)
+
+עד עכשיו האתר התחבר למסד עם משתמש הבעלים (`nadlanitica_owner`), שיכול גם למחוק טבלאות ולשנות את המבנה. אחרי השלב הזה:
+- **האתר עצמו** עובד עם משתמש שיכול רק לקרוא ולכתוב שורות.
+- **הבעלים** משמש רק לשינויי מבנה, פעם אחת בכל עלייה של השרת.
+
+כך גם באג או פריצה לא יכולים למחוק טבלה.
+
+**א. סיסמה למשתמש החדש:** ב-PowerShell מריצים את הפקודה הבאה, ושומרים את התוצאה במקום בטוח:
+```powershell
+[guid]::NewGuid().ToString('N') + [guid]::NewGuid().ToString('N')
+```
+
+**ב. ב-Neon:**
+1. נכנסים לפרויקט, ובתפריט פותחים **SQL Editor**.
+2. מוודאים שבחירת המסד למעלה היא `nadlanitica`.
+3. מריצים את הפקודות האלה. במקום `<הסיסמה>` שמים את הסיסמה מסעיף א, בין הגרשיים:
+```sql
+CREATE ROLE nadlanitica_app LOGIN PASSWORD '<הסיסמה>';
+REVOKE CREATE ON SCHEMA public FROM PUBLIC;
+GRANT USAGE ON SCHEMA public TO nadlanitica_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO nadlanitica_app;
+ALTER DEFAULT PRIVILEGES FOR ROLE nadlanitica_owner IN SCHEMA public
+  GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO nadlanitica_app;
+```
+(יוצרים את המשתמש ב-SQL ולא דרך מסך ה-Roles: משתמשים שנוצרים במסך מקבלים אצל Neon הרשאות ניהול רחבות.)
+
+**ג. ב-Render, במסך Environment,** מוסיפים שני משתנים:
+- `PG_APP_USER`: `nadlanitica_app`
+- `PG_APP_PASSWORD`: הסיסמה מסעיף א
+
+את `PG_USER` ו-`PG_PASSWORD` **משאירים כמו שהם**: מהם מגיע הבעלים, שמשמש לשינויי מבנה. אחרי השמירה בודקים ש-`/api/health` מחזיר `UP`.
 
 ## מגבלות המסלול החינמי
 

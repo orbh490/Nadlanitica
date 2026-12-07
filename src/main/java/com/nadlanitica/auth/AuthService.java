@@ -36,6 +36,7 @@ public class AuthService {
     private final UserSessionRepository sessionRepository;
     private final AccountTokenRepository tokenRepository;
     private final LoginRateLimiter rateLimiter;
+    private final EmailActionLimiter emailLimiter;
     private final NotificationEmailService emailService;
     private final String baseUrl;
     private final BCryptPasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
@@ -44,12 +45,13 @@ public class AuthService {
     }
 
     public AuthService(AppUserRepository userRepository, UserSessionRepository sessionRepository,
-                        AccountTokenRepository tokenRepository, LoginRateLimiter rateLimiter,
+                        AccountTokenRepository tokenRepository, LoginRateLimiter rateLimiter, EmailActionLimiter emailLimiter,
                         NotificationEmailService emailService, @Value("${app.base-url}") String baseUrl) {
         this.userRepository = userRepository;
         this.sessionRepository = sessionRepository;
         this.tokenRepository = tokenRepository;
         this.rateLimiter = rateLimiter;
+        this.emailLimiter = emailLimiter;
         this.emailService = emailService;
         this.baseUrl = baseUrl;
     }
@@ -73,7 +75,9 @@ public class AuthService {
         }
         AppUser user = new AppUser(UUID.randomUUID().toString(), normalizedEmail, passwordEncoder.encode(password));
         userRepository.save(user);
-        sendVerificationEmail(user);
+        if (emailLimiter.allowMailbox(normalizedEmail)) {
+            sendVerificationEmail(user);
+        }
     }
 
     public AuthResult login(String email, String password) {
@@ -95,7 +99,7 @@ public class AuthService {
 
     public void logout(String token) {
         if (token != null) {
-            sessionRepository.deleteById(token);
+            sessionRepository.deleteById(TokenHash.of(token));
         }
     }
 
@@ -104,7 +108,7 @@ public class AuthService {
         if (token == null || token.isBlank()) {
             return Optional.empty();
         }
-        return sessionRepository.findById(token)
+        return sessionRepository.findById(TokenHash.of(token))
                 .filter(s -> s.getExpiresAt().isAfter(Instant.now()))
                 .flatMap(s -> userRepository.findById(s.getUserId()));
     }
@@ -135,6 +139,7 @@ public class AuthService {
     public void resendVerification(String email) {
         findAccount(email)
                 .filter(u -> !u.isEmailVerified())
+                .filter(u -> emailLimiter.allowMailbox(u.getEmail())) // מעבר למכסה - בשקט, כדי לא לגלות שהכתובת רשומה
                 .ifPresent(this::sendVerificationEmail);
     }
 
@@ -146,14 +151,14 @@ public class AuthService {
      * (confirmEmailVerification, שמופעלת ב-POST מה-JS) באמת צורכת את הטוקן.
      */
     public boolean isValidVerificationToken(String token) {
-        return tokenRepository.findById(token)
+        return tokenRepository.findById(TokenHash.of(token))
                 .filter(t -> PURPOSE_VERIFY.equals(t.getPurpose()))
                 .filter(t -> t.getExpiresAt().isAfter(Instant.now()))
                 .isPresent();
     }
 
     public boolean confirmEmailVerification(String token) {
-        Optional<AccountToken> accountToken = tokenRepository.findById(token)
+        Optional<AccountToken> accountToken = tokenRepository.findById(TokenHash.of(token))
                 .filter(t -> PURPOSE_VERIFY.equals(t.getPurpose()))
                 .filter(t -> t.getExpiresAt().isAfter(Instant.now()));
         if (accountToken.isEmpty()) {
@@ -163,15 +168,15 @@ public class AuthService {
             user.setEmailVerified(true);
             userRepository.save(user);
         });
-        tokenRepository.deleteById(token);
+        tokenRepository.deleteById(TokenHash.of(token));
         return true;
     }
 
     /** לא חושף אם הכתובת קיימת במערכת - תמיד "מצליח" מנקודת מבטו של הקורא. */
     public void requestPasswordReset(String email) {
-        findAccount(email).ifPresent(user -> {
+        findAccount(email).filter(u -> emailLimiter.allowMailbox(u.getEmail())).ifPresent(user -> {
             String token = randomToken();
-            tokenRepository.save(new AccountToken(token, user.getId(), PURPOSE_RESET, Instant.now().plus(RESET_TOKEN_TTL)));
+            tokenRepository.save(new AccountToken(TokenHash.of(token), user.getId(), PURPOSE_RESET, Instant.now().plus(RESET_TOKEN_TTL)));
             String link = baseUrl + "/reset-password.html?token=" + token;
             emailService.send(user.getEmail(), "איפוס סיסמה", new NotificationEmailService.EmailContent(
                     "איפוס סיסמה",
@@ -187,7 +192,7 @@ public class AuthService {
         if (newPassword == null || newPassword.length() < 6) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "הסיסמה חייבת להכיל לפחות 6 תווים");
         }
-        AccountToken accountToken = tokenRepository.findById(token)
+        AccountToken accountToken = tokenRepository.findById(TokenHash.of(token))
                 .filter(t -> PURPOSE_RESET.equals(t.getPurpose()))
                 .filter(t -> t.getExpiresAt().isAfter(Instant.now()))
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST,
@@ -196,14 +201,14 @@ public class AuthService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "המשתמש לא נמצא"));
         user.setPasswordHash(passwordEncoder.encode(newPassword));
         userRepository.save(user);
-        tokenRepository.deleteById(token);
+        tokenRepository.deleteById(TokenHash.of(token));
         sessionRepository.deleteAllByUserId(user.getId());
         return new AuthResult(createSession(user.getId()), user.getEmail());
     }
 
     private void sendVerificationEmail(AppUser user) {
         String token = randomToken();
-        tokenRepository.save(new AccountToken(token, user.getId(), PURPOSE_VERIFY, Instant.now().plus(VERIFY_TOKEN_TTL)));
+        tokenRepository.save(new AccountToken(TokenHash.of(token), user.getId(), PURPOSE_VERIFY, Instant.now().plus(VERIFY_TOKEN_TTL)));
         String link = baseUrl + "/api/auth/verify?token=" + token;
         emailService.send(user.getEmail(), "אימות כתובת אימייל", new NotificationEmailService.EmailContent(
                 "ברוכים הבאים לנדלניטיקה!",
@@ -220,7 +225,7 @@ public class AuthService {
 
     private String createSession(String userId) {
         String token = randomToken();
-        sessionRepository.save(new UserSession(token, userId, Instant.now().plus(SESSION_TTL)));
+        sessionRepository.save(new UserSession(TokenHash.of(token), userId, Instant.now().plus(SESSION_TTL)));
         return token;
     }
 

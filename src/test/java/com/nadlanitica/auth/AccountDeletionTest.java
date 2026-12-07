@@ -54,7 +54,7 @@ class AccountDeletionTest {
 
         assertThat(res.statusCode()).isEqualTo(200);
         assertThat(users.existsById("del-ok")).isFalse();
-        assertThat(sessions.existsById("del-ok-token")).isFalse();
+        assertThat(sessions.existsById(TokenHash.of("del-ok-token"))).isFalse();
         assertThat(interestAreas.existsById("del-ok-area")).isFalse();
     }
 
@@ -62,7 +62,7 @@ class AccountDeletionTest {
         AppUser user = new AppUser(id, id + "@example.test", new BCryptPasswordEncoder().encode(password));
         user.setEmailVerified(true);
         users.save(user);
-        sessions.save(new UserSession(id + "-token", id, Instant.now().plus(Duration.ofDays(1))));
+        sessions.save(new UserSession(TokenHash.of(id + "-token"), id, Instant.now().plus(Duration.ofDays(1))));
     }
 
     private HttpResponse<String> deleteAccount(String token, String password) throws Exception {

@@ -1,11 +1,9 @@
 package com.nadlanitica.leads;
 
-import com.nadlanitica.common.AdminGuard;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -14,6 +12,7 @@ import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 
+/** לידים מטופס הייעוץ - מוגן במפתח הניהול כמו כל מה שמתחת ל-/api/admin/ (AdminKeyInterceptor). */
 @RestController
 @RequestMapping("/api/admin/leads")
 class AdminLeadsController {
@@ -22,22 +21,18 @@ class AdminLeadsController {
             DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm").withZone(ZoneId.of("Asia/Jerusalem"));
 
     private final MortgageLeadRepository repository;
-    private final AdminGuard adminGuard;
 
-    AdminLeadsController(MortgageLeadRepository repository, AdminGuard adminGuard) {
+    AdminLeadsController(MortgageLeadRepository repository) {
         this.repository = repository;
-        this.adminGuard = adminGuard;
     }
 
     @GetMapping
-    List<MortgageLead> list(@RequestHeader("X-Admin-Key") String key) {
-        adminGuard.check(key);
+    List<MortgageLead> list() {
         return repository.findAllByOrderByCreatedAtDesc();
     }
 
     @GetMapping("/export.csv")
-    ResponseEntity<byte[]> exportCsv(@RequestHeader("X-Admin-Key") String key) {
-        adminGuard.check(key);
+    ResponseEntity<byte[]> exportCsv() {
         StringBuilder csv = new StringBuilder();
         csv.append((char) 0xFEFF);
         csv.append("תאריך,שם מלא,טלפון,אימייל,הודעה\n");

@@ -1,5 +1,6 @@
 package com.nadlanitica.auth;
 
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
@@ -51,13 +52,16 @@ record TokenRequest(@NotBlank(message = "הקישור אינו תקין - יש �
 class AuthController {
 
     private final AuthService authService;
+    private final EmailActionLimiter emailLimiter;
 
-    AuthController(AuthService authService) {
+    AuthController(AuthService authService, EmailActionLimiter emailLimiter) {
         this.authService = authService;
+        this.emailLimiter = emailLimiter;
     }
 
     @PostMapping("/register")
-    Map<String, String> register(@Valid @RequestBody AuthRequest req) {
+    Map<String, String> register(@Valid @RequestBody AuthRequest req, HttpServletRequest request) {
+        emailLimiter.checkIp(request.getRemoteAddr());
         authService.register(req.email(), req.password(), Boolean.TRUE.equals(req.consent()));
         return Map.of("message", "נשלח מייל אימות ל-" + req.email() + " - יש לאמת את הכתובת לפני ההתחברות");
     }
@@ -96,13 +100,15 @@ class AuthController {
     }
 
     @PostMapping("/resend-verification")
-    Map<String, String> resendVerification(@Valid @RequestBody EmailRequest req) {
+    Map<String, String> resendVerification(@Valid @RequestBody EmailRequest req, HttpServletRequest request) {
+        emailLimiter.checkIp(request.getRemoteAddr());
         authService.resendVerification(req.email());
         return Map.of("message", "אם הכתובת רשומה ועדיין לא אומתה, נשלח אליה מייל אימות חדש");
     }
 
     @PostMapping("/forgot-password")
-    Map<String, String> forgotPassword(@Valid @RequestBody EmailRequest req) {
+    Map<String, String> forgotPassword(@Valid @RequestBody EmailRequest req, HttpServletRequest request) {
+        emailLimiter.checkIp(request.getRemoteAddr());
         authService.requestPasswordReset(req.email());
         return Map.of("message", "אם הכתובת רשומה במערכת, נשלח אליה קישור לאיפוס סיסמה");
     }

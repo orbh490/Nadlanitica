@@ -2,6 +2,7 @@ package com.nadlanitica.common;
 
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.CacheControl;
+import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.ResourceHandlerRegistry;
 import org.springframework.web.servlet.config.annotation.ViewControllerRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
@@ -22,6 +23,18 @@ class WebViewConfig implements WebMvcConfigurer {
             "index", "home", "dashboard", "lottery", "land-tenders", "land-tender-discounts", "results-board",
             "account", "advisor", "settings", "privacy", "disclaimer", "accessibility", "email-verified", "reset-password",
             "leads");
+
+    private final AdminKeyInterceptor adminKeyInterceptor;
+
+    WebViewConfig(AdminKeyInterceptor adminKeyInterceptor) {
+        this.adminKeyInterceptor = adminKeyInterceptor;
+    }
+
+    /** כל מה שמתחת ל-/api/admin/ עובר את בדיקת מפתח הניהול במקום אחד - ראו AdminKeyInterceptor. */
+    @Override
+    public void addInterceptors(InterceptorRegistry registry) {
+        registry.addInterceptor(adminKeyInterceptor).addPathPatterns("/api/admin/**");
+    }
 
     @Override
     public void addViewControllers(ViewControllerRegistry registry) {
